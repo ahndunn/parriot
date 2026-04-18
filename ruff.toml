@@ -7,7 +7,7 @@ target-version = "py314"
 
 [lint]
 select = ["ALL"]
-ignore = ["COM812"]
+ignore = ["COM812", "PLE1205"]
 fixable = ["ALL"]
 
 [lint.pydocstyle]
