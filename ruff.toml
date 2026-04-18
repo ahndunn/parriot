@@ -1,0 +1,21 @@
+fix = true
+
+line-length = 100
+indent-width = 4
+
+target-version = "py314"
+
+[lint]
+select = ["ALL"]
+ignore = ["COM812"]
+fixable = ["ALL"]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.isort]
+force-single-line = true
+case-sensitive = false
+lines-after-imports = 2
+
+known-first-party = ["parriot"]
