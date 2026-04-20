@@ -9,13 +9,11 @@ from __future__ import annotations
 
 import json
 import os
-from functools import cache
+from typing import TYPE_CHECKING
 from typing import Final
-from typing import Self
 
 from loguru import logger
 from pydantic_ai import Agent
-from pydantic_ai.models import Model
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -29,6 +27,10 @@ from parriot.models import AnalysisResult
 from parriot.models import ResponseSchema
 from parriot.models import TestCase
 from parriot.models import TestResult
+
+
+if TYPE_CHECKING:
+    from pydantic_ai.models import Model
 
 
 LOGGER: Final = logger
