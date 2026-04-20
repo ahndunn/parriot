@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from typing import Final
+
+import loguru
 
 from parriot.agents import analyse_prompt
 from parriot.agents import run_all_tests
@@ -15,6 +18,8 @@ from parriot.models import TestResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+LOGGER: Final = loguru.logger
 
 
 class Parriot:
@@ -102,6 +107,7 @@ class Parriot:
                 issues_remaining=len(failed),
                 schema_name=self.response_schema.name if self.response_schema else None,
             )
+            LOGGER.debug(report)
             cycle_reports.append(report)
 
             if self.on_cycle_end:

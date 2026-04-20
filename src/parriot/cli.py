@@ -430,6 +430,7 @@ def _load_schema_json(path: Path) -> ResponseSchema:
 @click.option(
     "--save", "-s", type=click.Path(path_type=Path), help="Save final refined prompt to file."
 )
+@LOGGER.catch
 def main(
     file: Path | None,
     tests: Path | None,

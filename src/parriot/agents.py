@@ -9,14 +9,18 @@ from __future__ import annotations
 
 import json
 import os
-from typing import TYPE_CHECKING
+from functools import cache
 from typing import Final
+from typing import Self
 
-import loguru
-from pydantic import SecretStr
+from loguru import logger
 from pydantic_ai import Agent
+from pydantic_ai.models import Model
+from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -27,38 +31,40 @@ from parriot.models import TestCase
 from parriot.models import TestResult
 
 
-if TYPE_CHECKING:
-    from pydantic_ai.models.anthropic import AnthropicModel
-
-LOGGER: Final = loguru.logger
+LOGGER: Final = logger
 
 # ---------------------------------------------------------------------------
 # Model factory
 # ---------------------------------------------------------------------------
 
 
-def _make_model() -> GoogleModel | OpenAIResponsesModel | AnthropicModel:
-    for model in (_get_google_model(), _get_open_ai_responses_model()):
-        if model is not None:
-            return model
-    raise OSError
+class _ModelFactory:
+    def __init__(self) -> None:
+        self._model: Model | None = None
+
+    def get_model(self) -> Model:
+        if self._model is None:
+            for model in (
+                _get_google_model(),
+                _get_open_ai_responses_model(),
+                _get_open_ai_chat_model(),
+                _get_anthropic_model(),
+            ):
+                if model is not None:
+                    self._model = model
+                    break
+            else:
+                msg = "No valid AI model configuration found. Please ensure at least one API key \
+            (Google, OpenAI, or Anthropic) is set in your environment variables."
+                raise OSError(msg)
+        return self._model
 
 
 def _get_google_model() -> GoogleModel | None:
-    LOGGER.debug("Trying to find Google model credentials")
-    LOGGER.debug(
-        "{}: {}",
-        Constants.ENV_KEYS.GEMINI_API_KEY,
-        SecretStr(os.environ.get(Constants.ENV_KEYS.GEMINI_API_KEY) or ""),
-    )
-    LOGGER.debug(
-        "{}: {}",
-        Constants.ENV_KEYS.GEMINI_MODEL_NAME,
-        os.environ.get(Constants.ENV_KEYS.GEMINI_MODEL_NAME),
-    )
     if (api_key := os.environ.get(Constants.ENV_KEYS.GEMINI_API_KEY)) is not None and (
         model_name := os.environ.get(Constants.ENV_KEYS.GEMINI_MODEL_NAME)
     ) is not None:
+        LOGGER.info("Instantiating Google model: {}", model_name)
         provider = GoogleProvider(api_key=api_key)
         return GoogleModel(model_name, provider=provider)
     return None
@@ -68,10 +74,35 @@ def _get_open_ai_responses_model() -> OpenAIResponsesModel | None:
     if (api_key := os.environ.get(Constants.ENV_KEYS.OPENAI_RESPONSES_API_KEY)) is not None and (
         model_name := os.environ.get(Constants.ENV_KEYS.OPENAI_RESPONSES_MODEL_NAME)
     ) is not None:
+        LOGGER.info("Instantiating OpenAI Responses model: {}", model_name)
         provider = OpenAIProvider(api_key=api_key)
         return OpenAIResponsesModel(model_name, provider=provider)
     return None
 
+
+def _get_open_ai_chat_model() -> OpenAIChatModel | None:
+    if (
+        api_key := os.environ.get(Constants.ENV_KEYS.OPENAI_CHAT_COMPLETIONS_API_KEY)
+    ) is not None and (
+        model_name := os.environ.get(Constants.ENV_KEYS.OPENAI_CHAT_COMPLETIONS_MODEL_NAME)
+    ) is not None:
+        LOGGER.info("Instantiating OpenAI Chat Completions model: {}", model_name)
+        provider = OpenAIProvider(api_key=api_key)
+        return OpenAIChatModel(model_name, provider=provider)
+    return None
+
+
+def _get_anthropic_model() -> AnthropicModel | None:
+    if (api_key := os.environ.get(Constants.ENV_KEYS.ANTHROPIC_API_KEY)) is not None and (
+        model_name := os.environ.get(Constants.ENV_KEYS.ANTHROPIC_MODEL_NAME)
+    ) is not None:
+        LOGGER.info("Instantiating Anthropic model: {}", model_name)
+        provider = AnthropicProvider(api_key=api_key)
+        return AnthropicModel(model_name, provider=provider)
+    return None
+
+
+MODEL_FACTORY: Final = _ModelFactory()
 
 # ---------------------------------------------------------------------------
 # Analyser Agent
@@ -119,7 +150,7 @@ Return ONLY a valid JSON object matching this schema — no markdown fences, no 
 def analyser_agent() -> Agent[None, AnalysisResult]:
     """Instantiate analyser agent."""
     return Agent[None, AnalysisResult](
-        model=_make_model(),
+        model=MODEL_FACTORY.get_model(),
         output_type=AnalysisResult,
         system_prompt=_ANALYSER_SYSTEM,
     )
@@ -165,7 +196,7 @@ Return ONLY a valid JSON object — no markdown fences, no preamble:
 def tester_agent() -> Agent[None, TestResult]:
     """Instantiate tester agent."""
     return Agent[None, TestResult](
-        model=_make_model(),
+        model=MODEL_FACTORY.get_model(),
         output_type=TestResult,
         system_prompt=_TESTER_SYSTEM,
     )
@@ -201,7 +232,9 @@ async def analyse_prompt(
             "Focus especially on fixing the remaining failures listed above."
         )
 
+    LOGGER.debug("Analyzing:\n{}", user_msg)
     result = await analyser_agent().run(user_msg)
+    LOGGER.debug("Result: {}", result)
     return result.output
 
 

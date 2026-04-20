@@ -35,7 +35,7 @@ class FieldSchema(BaseModel):
     default: Any | None = None
 
 
-class ResponseSchema[T: BaseModel](BaseModel):
+class ResponseSchema(BaseModel):
     """Describes the structured JSON output the refined prompt must produce.
 
     Can be supplied in three ways:
@@ -50,7 +50,7 @@ class ResponseSchema[T: BaseModel](BaseModel):
     json_schema: dict[str, Any] | None = Field(
         default=None, description="Raw JSON Schema dict (alternative to fields)"
     )
-    pydantic_model: type[T] | None = Field(default=None, exclude=True)
+    pydantic_model: type[BaseModel] | None = Field(default=None, exclude=True)
 
     model_config = {"arbitrary_types_allowed": True}
 
